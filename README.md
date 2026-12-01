@@ -20,6 +20,22 @@ import cc
 # Use the functions and classes provided by cc_sdk
 ```
 
+## Testing
+
+Run the isolated template substitution tests from the repository root:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-test.txt
+python -m pytest tests/test_template_substitution.py
+```
+
+These tests import directly from `src/`; SDK dependencies, credentials, and
+external services are not required. Add template substitution cases to
+`tests/test_template_substitution.py`. Running pytest without a file path also
+runs the existing integration tests, which require additional setup.
+
 ## Documentation
 the python SDK simplifies working with cloud compute infrastrcture.  It is primarily facilitating three functions:
 
@@ -196,4 +212,3 @@ def do_stuff_with_an_action(action):
 
 
 TODO. See example plugin [here](https://<>)
-
