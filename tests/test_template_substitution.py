@@ -238,3 +238,49 @@ def test_numeric_list_substitution_stringifies_items():
 def test_var_iterator_is_preserved(allow_expansion):
     template = "{VAR::runtime[]}"
     assert template_substitute("output", template, {}, allow_expansion) == {"output": template}
+
+
+@pytest.mark.parametrize("allow_expansion", [False, True])
+@pytest.mark.parametrize(
+    "token",
+    [
+        "{ATTR::missing}", "{ATTR::missing[99]}", "{ATTR::missing['key']}",
+        '{ATTR::missing["key"]}', "{ATTR::missing[]}", "{ATTR::value[99]}",
+        "{ATTR::value['key']}", "{ATTR::value[]}",
+    ],
+)
+def test_disabled_attribute_namespace_preserves_tokens(monkeypatch, token, allow_expansion):
+    monkeypatch.setenv("CC_TEST_TEMPLATE_VALUE", "env")
+    template = f"{token}/{{ENV::CC_TEST_TEMPLATE_VALUE}}/{token}"
+    assert template_substitute(
+        "output", template, {"value": 42}, allow_expansion,
+        allow_attribute_substitution=False,
+    ) == {"output": f"{token}/env/{token}"}
+
+
+def test_disabled_attributes_do_not_disable_environment_expansion(monkeypatch):
+    monkeypatch.setenv("CC_TEST_TEMPLATE_VALUE", "a,b")
+    assert template_substitute(
+        "output", "{ATTR::missing[]}/{ENV::CC_TEST_TEMPLATE_VALUE[]}", {}, True,
+        allow_attribute_substitution=False,
+    ) == {"output-0": "{ATTR::missing[]}/a", "output-1": "{ATTR::missing[]}/b"}
+
+
+def test_env_introduced_attribute_tokens_stay_literal_when_disabled(monkeypatch):
+    value = "{ATTR::missing}/{ATTR::missing[]}"
+    monkeypatch.setenv("CC_TEST_TEMPLATE_VALUE", value)
+    assert template_substitute(
+        "output", "{ENV::CC_TEST_TEMPLATE_VALUE}", {}, False,
+        allow_attribute_substitution=False,
+    ) == {"output": value}
+
+
+def test_explicit_attribute_permission_matches_default():
+    for allow_expansion, template, values in [
+        (False, "{ATTR::value}", {"value": "resolved"}),
+        (True, "{ATTR::value[]}", {"value": ["a", "b"]}),
+    ]:
+        assert template_substitute(
+            "output", template, values, allow_expansion,
+            allow_attribute_substitution=True,
+        ) == template_substitute("output", template, values, allow_expansion)
