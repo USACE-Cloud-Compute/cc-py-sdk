@@ -94,7 +94,7 @@ class Action:
         The type of the action. readonly
     - description : str
         The description of the action. readonly
-    - attributes : dict[str, str]
+    - attributes : dict[str, Any]
         The set of attributes private to the action. readonly
     - stores : List[DataStore]
         The list of DataStores private to the action. readonly
@@ -107,7 +107,7 @@ class Action:
     name: str = ""
     type: str = ""
     description: str = ""
-    attributes: dict[str, str] = field(default_factory=dict)
+    attributes: dict[str, Any] = field(default_factory=dict)
     stores: Optional[List["DataStore"]] = field(default_factory=list)
     inputs: Optional[List["DataSource"]] = field(default_factory=list)
     outputs: Optional[List["DataSource"]] = field(default_factory=list)
@@ -317,7 +317,10 @@ class PluginManager:
         return self._iomgr.copy_folder_to_remote(ds, localpath)
 
     def _substituteAttributeTemplates(self):
-        _handle_template_substitution(self._iomgr.attributes, self._iomgr.attributes)
+        _handle_template_substitution(
+            self._iomgr.attributes, self._iomgr.attributes,
+            allow_attribute_substitution=False,
+        )
 
     def _substituteStoreTemplates(self):
         for store in self._iomgr.stores:
@@ -467,7 +470,8 @@ class Iomgr:
 
 
 def _handle_template_substitution(
-    templates: dict, values: dict, allow_expansion: bool = True
+    templates: dict, values: dict, allow_expansion: bool = True,
+    *, allow_attribute_substitution: bool = True
 ):
     def template_walk(d: dict | list):
         if isinstance(d, dict):
@@ -475,7 +479,10 @@ def _handle_template_substitution(
             expanded = []
             for k, v in d.items():
                 if isinstance(v, str):
-                    filled = template_substitute(k, v, values, allow_expansion)
+                    filled = template_substitute(
+                        k, v, values, allow_expansion,
+                        allow_attribute_substitution=allow_attribute_substitution,
+                    )
                     if len(filled) > 1:
                         expanded.append(k)
                     updates |= filled
@@ -487,7 +494,10 @@ def _handle_template_substitution(
         elif isinstance(d, list):
             for i, v in enumerate(d):
                 if isinstance(v, str):
-                    filled = template_substitute(i, v, values, False)
+                    filled = template_substitute(
+                        i, v, values, False,
+                        allow_attribute_substitution=allow_attribute_substitution,
+                    )
                     d[i] = filled[i]
                 else:
                     template_walk(v)

@@ -15,9 +15,40 @@ with a letter or underscore and contain only ASCII letters, digits, or underscor
 | `{ATTR::name[]}` or `{ENV::NAME[]}` | Expand a collection into separate outputs, when expansion is enabled. | `{ATTR::files[]}` |
 
 Object keys require single quotes; `[key]` and `["key"]` are not recognized.
-Values become strings. Attribute lists used without an index are comma-joined
+Values referenced by template strings become strings; this does not stringify
+the enclosing attribute map or unrelated JSON values.
+Attribute lists used without an index are comma-joined
 and currently must contain strings. Environment variables are split on commas
 without trimming whitespace.
+
+## Initialization namespaces — breaking, next major only
+
+These corrections are unreleased and require the next major SDK version (exact
+version TBD):
+
+- Payload attribute strings resolve ENV only throughout nested maps/lists.
+  ATTR scalar, indexed and iterator tokens remain literal; they are not looked
+  up or validated, even when the referenced attribute is missing.
+- Action attribute strings resolve ENV and ATTR using already initialized
+  **payload** attributes. Action-local attributes are not a substitution source;
+  conflicting local values do not shadow the payload for this pass.
+- Non-string JSON values remain values. `Action.attributes` now decodes as
+  `dict[str, Any]`, fixing issue #7's coercion to strings.
+- No recursive/fixed-point attribute dependency resolver is introduced. ENV
+  text containing ATTR tokens also remains literal during the ENV-only payload
+  pass. This does not define additional recursive/index/iterator policies.
+
+Direct `template_substitute` callers retain the existing defaults. The new
+keyword-only `allow_attribute_substitution=True` is separate from
+`allow_expansion`: setting it to false preserves all ATTR tokens, including
+iterators when expansion is disabled, while ENV behavior is unchanged.
+`allow_expansion=False` alone still permits ordinary ATTR substitution.
+
+Migration: move payload ATTR expressions to consuming action/path strings or
+precompute them while authoring payloads; review the final consumer value. An ENV
+variable is not a general substitute for a derived expression. Consumers of action
+attributes must handle their native JSON types and stringify only deliberately.
+These changes must not silently ship as a tests-only patch/minor release.
 
 ## Expansion
 

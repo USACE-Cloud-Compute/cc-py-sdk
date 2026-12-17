@@ -90,12 +90,16 @@ def _resolve_value(tok: Token, attrs: Mapping[str, Any]) -> Any:
         ) from e
 
 
-def _substitute_non_iterative(template: str, attrs: Mapping[str, Any]) -> str:
+def _substitute_non_iterative(
+    template: str, attrs: Mapping[str, Any], *, allow_attribute_substitution: bool = True
+) -> str:
     def repl(m: re.Match[str]) -> str:
         inner = m.group(1)
         tok = _parse_token(inner)
         if not tok:
             return m.group(0)  # leave untouched
+        if tok.kind == "ATTR" and not allow_attribute_substitution:
+            return m.group(0)
         if tok.kind in ["VAR"]:
             return m.group(0)  # ignore known keywords that we want to preserve
         # Only substitute if not an empty bracket iterator
@@ -111,7 +115,8 @@ def _substitute_non_iterative(template: str, attrs: Mapping[str, Any]) -> str:
 
 
 def _expand_iterators_once(
-    k: str, template: str, attrs: Mapping[str, Any], allow_expansion: bool
+    k: str, template: str, attrs: Mapping[str, Any], allow_expansion: bool,
+    *, allow_attribute_substitution: bool = True
 ) -> dict[str, str]:
     """
     Left-to-right expansion: find the first {K::name[]} and expand it over its iterable.
@@ -122,6 +127,8 @@ def _expand_iterators_once(
         inner = m.group(1)
         tok = _parse_token(inner)
         if not tok or not (tok.has_brackets and tok.index is None):
+            continue
+        if tok.kind == "ATTR" and not allow_attribute_substitution:
             continue
 
         if not allow_expansion:
@@ -151,15 +158,19 @@ def _expand_iterators_once(
 
 
 def template_substitute(
-    name: str, template: str, values: Mapping[str, Any], allow_expansion: bool
+    name: str, template: str, values: Mapping[str, Any], allow_expansion: bool,
+    *, allow_attribute_substitution: bool = True
 ) -> dict[str, str]:
     """
     - Resolves {ATTR::foo}, {ENV::BAR}, {ATTR::arr[0]}, {ATTR::obj['key']}
     - Expands iterables for {ATTR::list[]} or {ATTR::dict[]} left-to-right.
+    - Preserves all ATTR tokens when allow_attribute_substitution is False.
     Returns a dict of possibly multiple expanded strings keyed by name and suffixes.
     """
     # 1) resolve everything except [] iterators
-    t = _substitute_non_iterative(template, values)
+    t = _substitute_non_iterative(
+        template, values, allow_attribute_substitution=allow_attribute_substitution
+    )
 
     # 2) iteratively expand one iterator at a time (left-to-right)
     out = {name: t}
@@ -168,7 +179,10 @@ def template_substitute(
         next_out: dict[str, str] = {}
         expanded_any = False
         for k, v in out.items():
-            expanded = _expand_iterators_once(k, v, values, allow_expansion)
+            expanded = _expand_iterators_once(
+                k, v, values, allow_expansion,
+                allow_attribute_substitution=allow_attribute_substitution,
+            )
             if len(expanded) == 1 and next(iter(expanded)) == k:
                 # nothing expanded
                 next_out[k] = v

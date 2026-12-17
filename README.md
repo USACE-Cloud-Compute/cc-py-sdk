@@ -22,19 +22,47 @@ import cc
 
 ## Testing
 
-Run the isolated template substitution tests from the repository root:
+Run the isolated template and action attribute tests from the repository root
+(Python 3.13 recommended):
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-test.txt
-python -m pytest tests/test_template_substitution.py
+python -m pytest tests/test_template_substitution.py tests/test_action_attributes.py
 ```
 
-These tests import directly from `src/`; SDK dependencies, credentials, and
-external services are not required. Add template substitution cases to
-`tests/test_template_substitution.py`. Running pytest without a file path also
-runs the existing integration tests, which require additional setup.
+These tests import directly from `src/`. Test requirements include pytest and the
+existing core runtime dependencies boto3/dataclasses-json, not NumPy or TileDB.
+Credentials and external services are not required: initialization tests replace
+only the S3 payload transport with fixture bytes. SDK decoding and substitution
+run unchanged. Running pytest without file paths also runs the existing
+integration tests, which require additional setup.
+
+## Breaking changes — next major release only
+
+These production corrections are **unreleased** and must ship in the next major
+SDK release (exact version TBD), not a patch/minor. A separate fix PR is recommended
+so [PR #6](https://github.com/USACE-Cloud-Compute/cc-py-sdk/pull/6) remains focused
+on its existing tests/documentation changes:
+
+- Payload attribute strings resolve **ENV only**. All ATTR forms remain literal,
+  including indexed/iterator references to missing values, in nested maps/lists.
+  No payload attribute dependency graph or recursive/fixed-point resolution runs.
+- Action attribute strings resolve ENV and ATTR against the **initialized payload
+  attributes**, never action-local attributes—even when a local scalar conflicts.
+- Action decoding preserves native JSON numbers, booleans, null, arrays and
+  objects instead of coercing every value to a string
+  ([#7](https://github.com/USACE-Cloud-Compute/cc-py-sdk/issues/7)).
+
+Migration: move payload ATTR expressions into the consuming action/path string,
+or precompute them during payload authoring; verify the resulting value at its
+consumer. Replace action-local references with payload-sourced or precomputed
+values. Remove assumptions that every action value is a string; stringify
+explicitly at the consumer boundary when needed. Do not parse Python-repr
+strings as JSON or use `eval`. See [History](HISTORY.rst) and
+[template behavior](docs/template-substitution.md). Other path/store/action
+execution behavior is unchanged.
 
 ## Documentation
 the python SDK simplifies working with cloud compute infrastrcture.  It is primarily facilitating three functions:
